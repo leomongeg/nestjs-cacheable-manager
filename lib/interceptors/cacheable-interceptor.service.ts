@@ -8,7 +8,6 @@ import {
   Optional,
   StreamableFile,
 } from '@nestjs/common';
-import { isFunction, isNil } from '@nestjs/common/utils/shared.utils';
 import { HttpAdapterHost, Reflector } from '@nestjs/core';
 import { Observable, of } from 'rxjs';
 import { tap } from 'rxjs/operators';
@@ -17,6 +16,22 @@ import {
   CACHEABLE_MANAGER,
   CACHEABLE_TTL_METADATA,
 } from '../cache.constants';
+
+// Local helpers instead of `@nestjs/common/utils/shared.utils`: that path is
+// internal and its location differs between NestJS 9-11 (CommonJS) and 12 (ESM).
+const isNil = (value: unknown): value is null | undefined => value == null;
+const isFunction = (value: unknown): value is (...args: any[]) => any =>
+  typeof value === 'function';
+
+/**
+ * Whether the router streams this value instead of serializing it (NestJS 12+):
+ * a web `Response`, or an async iterable that is not also a thenable. It can
+ * only be read once, so caching it would leave nothing to send on a HIT.
+ */
+const isStreamingBody = (value: any): boolean =>
+  (typeof value?.[Symbol.asyncIterator] === 'function' &&
+    typeof value.then !== 'function') ||
+  Object.prototype.toString.call(value) === '[object Response]';
 
 /**
  * @see [Caching](https://docs.nestjs.com/techniques/caching)
@@ -62,7 +77,7 @@ export class CacheableInterceptor implements NestInterceptor {
 
       return next.handle().pipe(
         tap(async response => {
-          if (response instanceof StreamableFile) {
+          if (response instanceof StreamableFile || isStreamingBody(response)) {
             return;
           }
 
