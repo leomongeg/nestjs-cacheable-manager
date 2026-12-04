@@ -28,6 +28,18 @@ The interfaces and usage are the same as @nestjs/cache-manager it works the same
 $ npm i --save @leomongeg/nestjs-cacheable-manager cacheable
 ```
 
+### Compatibility
+
+| NestJS          | Node.js                                 |
+| --------------- | --------------------------------------- |
+| 9.x, 10.x, 11.x | Any version supported by your NestJS    |
+| 12.x            | `^20.19.0 \|\| ^22.12.0 \|\| >=24.0.0`  |
+
+NestJS 12 ships as ESM only. This package is published as CommonJS, so it works
+with both CommonJS (NestJS 9-11) and ESM (NestJS 12) applications; with NestJS 12
+it loads `@nestjs/*` through Node's `require(esm)` support, which needs the Node.js
+versions listed above.
+
 ## Quick Start
 
 [Overview & Tutorial](https://docs.nestjs.com/techniques/caching)

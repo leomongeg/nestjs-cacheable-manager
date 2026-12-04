@@ -1,71 +1,67 @@
-version: 2
-
-aliases:
-  - &restore-cache
-    restore_cache:
-      key: dependency-cache-{{ checksum "package.json" }}
-  - &install-deps
-    run:
-      name: Install dependencies
-      command: npm ci --ignore-scripts
-  - &build-packages
-    run:
-      name: Build
-      command: npm run build
+version: 2.1
 
 jobs:
   build:
     working_directory: ~/nest
     docker:
-      - image: cimg/node:21.6
+      - image: cimg/node:24.23
     steps:
       - checkout
       - restore_cache:
-          key: dependency-cache-{{ checksum "package.json" }}
+          key: dependency-cache-{{ checksum "package-lock.json" }}
       - run:
           name: Install dependencies
           command: npm ci --ignore-scripts
       - save_cache:
-          key: dependency-cache-{{ checksum "package.json" }}
+          key: dependency-cache-{{ checksum "package-lock.json" }}
           paths:
             - ./node_modules
       - run:
           name: Build
           command: npm run build
+
   integration_tests:
+    parameters:
+      nest:
+        description: NestJS major version to run the e2e tests against
+        type: string
     working_directory: ~/nest
-    machine: true
+    docker:
+      - image: cimg/node:24.23
+      - image: redis:7
     steps:
       - checkout
       - run:
-          name: Prepare nvm
-          command: |
-            echo 'export NVM_DIR="/opt/circleci/.nvm"' >> $BASH_ENV
-            echo ' [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"' >> $BASH_ENV
+          name: Install dependencies
+          command: npm ci --ignore-scripts
       - run:
-          name: Install Docker Compose
+          name: Install NestJS << parameters.nest >>
           command: |
-            curl -L https://github.com/docker/compose/releases/download/1.19.0/docker-compose-`uname -s`-`uname -m` > ~/docker-compose
-            chmod +x ~/docker-compose
-            sudo mv ~/docker-compose /usr/local/bin/docker-compose
-      - *install-deps
+            npm install --no-save --ignore-scripts --legacy-peer-deps \
+              @nestjs/common@<< parameters.nest >> \
+              @nestjs/core@<< parameters.nest >> \
+              @nestjs/platform-express@<< parameters.nest >> \
+              @nestjs/testing@<< parameters.nest >>
       - run:
-          name: Prepare
+          name: Wait for Redis
           command: |
-            docker-compose up -d
-            sleep 10
+            for i in $(seq 1 30); do nc -z localhost 6379 && exit 0; sleep 1; done
+            echo "Redis did not start" && exit 1
       - run:
-          name: List containers
-          command: docker ps
+          name: Build
+          command: npm run build
       - run:
           name: e2e tests
           command: npm run test:e2e
 
 workflows:
-  version: 2
   build-and-test:
     jobs:
       - build
       - integration_tests:
+          name: integration_tests_nest_<< matrix.nest >>
+          matrix:
+            parameters:
+              nest: ['9', '10', '11', '12']
           requires:
             - build

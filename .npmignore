@@ -24,3 +24,5 @@ renovate.json
 
 # IDEs
 .idea
+# tests
+vitest.config.mts
